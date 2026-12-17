@@ -227,3 +227,58 @@ func TestProxy_RefreshCache_preferIdleConn(t *testing.T) {
 	}
 	assert.Positive(t, cold.calls.Load())
 }
+
+func TestProxy_sharedCacheCustomUpstreamConfig(t *testing.T) {
+	general := &countingUpstream{ttl: 60}
+	custom := &countingUpstream{ttl: 60}
+	p := mustNew(t, &Config{
+		Logger:          testLogger,
+		UpstreamConfig:  &UpstreamConfig{Upstreams: []upstream.Upstream{general}},
+		TrustedProxies:  defaultTrustedProxies,
+		CacheEnabled:    true,
+		CacheOptimistic: true,
+	})
+
+	customConf := NewSharedCacheCustomUpstreamConfig(&UpstreamConfig{
+		Upstreams: []upstream.Upstream{custom},
+	})
+
+	ctx := context.Background()
+	newDCtx := func() (d *DNSContext) {
+		return &DNSContext{
+			Proto:                ProtoUDP,
+			Req:                  newHostTestMessage("shared"),
+			CustomUpstreamConfig: customConf,
+		}
+	}
+
+	// The custom upstreams are used and the response is cached.
+	d := newDCtx()
+	require.NoError(t, p.Resolve(ctx, d))
+	require.NotNil(t, d.Res)
+	assert.Equal(t, int32(1), custom.calls.Load())
+
+	d = newDCtx()
+	require.NoError(t, p.Resolve(ctx, d))
+	assert.Equal(t, int32(1), custom.calls.Load())
+
+	// The response is stored in the general cache.
+	d = &DNSContext{Proto: ProtoUDP, Req: newHostTestMessage("shared")}
+	require.NoError(t, p.Resolve(ctx, d))
+	assert.Equal(t, int32(0), general.calls.Load())
+
+	// The cache refresh uses the custom upstreams.
+	_, refreshed, err := p.RefreshCache(ctx, newDCtx(), time.Hour)
+	require.NoError(t, err)
+	assert.True(t, refreshed)
+	assert.Equal(t, int32(2), custom.calls.Load())
+	assert.Equal(t, int32(0), general.calls.Load())
+
+	// The custom configuration with a disabled cache still isn't refreshable.
+	_, _, err = p.RefreshCache(ctx, &DNSContext{
+		Proto:                ProtoUDP,
+		Req:                  newHostTestMessage("shared"),
+		CustomUpstreamConfig: NewCustomUpstreamConfig(customConf.upstream, false, 0, false),
+	}, time.Hour)
+	assert.ErrorIs(t, err, ErrCacheRefreshUnavailable)
+}

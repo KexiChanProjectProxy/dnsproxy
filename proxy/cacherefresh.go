@@ -24,8 +24,9 @@ const ErrCacheRefreshUnavailable errors.Error = "cache refresh unavailable for r
 
 // RefreshCache resolves the request from dctx via the upstreams and stores the
 // response in the general cache, bypassing the cache lookup and the shaping of
-// the client response.  dctx.Req must contain exactly one question, and
-// dctx.ReqECS and dctx.CustomUpstreamConfig must be nil.  dctx must not be used
+// the client response.  dctx.Req must contain exactly one question,
+// dctx.ReqECS must be nil, and dctx.CustomUpstreamConfig must be nil or created
+// with [NewSharedCacheCustomUpstreamConfig].  dctx must not be used
 // concurrently.
 //
 // If the cached item is still fresh and its remaining TTL is surely at least
@@ -59,7 +60,7 @@ func (p *Proxy) RefreshCache(
 		dctx.Req == nil ||
 		len(dctx.Req.Question) != 1 ||
 		dctx.ReqECS != nil ||
-		dctx.CustomUpstreamConfig != nil ||
+		(dctx.CustomUpstreamConfig != nil && !dctx.CustomUpstreamConfig.sharedCache) ||
 		!p.cacheWorks(dctx) {
 		return 0, false, ErrCacheRefreshUnavailable
 	}

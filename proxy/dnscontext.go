@@ -226,6 +226,10 @@ type CustomUpstreamConfig struct {
 	//
 	// TODO(d.kolyshev): Move this cache to [UpstreamConfig].
 	cache *cache
+
+	// sharedCache is true if the responses for the current configuration are
+	// stored in the general cache of the proxy.  cache is nil in that case.
+	sharedCache bool
 }
 
 // NewCustomUpstreamConfig returns new custom upstream configuration.
@@ -248,6 +252,19 @@ func NewCustomUpstreamConfig(
 	return &CustomUpstreamConfig{
 		upstream: u,
 		cache:    customCache,
+	}
+}
+
+// NewSharedCacheCustomUpstreamConfig returns new custom upstream
+// configuration, the responses for which are stored in and served from the
+// general cache of the proxy, the same as for the general upstreams.  It's
+// useful when the custom configuration is selected by the request itself, for
+// example by the domain name, so that it's the same for all the requests with
+// the same cache key.
+func NewSharedCacheCustomUpstreamConfig(u *UpstreamConfig) (c *CustomUpstreamConfig) {
+	return &CustomUpstreamConfig{
+		upstream:    u,
+		sharedCache: true,
 	}
 }
 
