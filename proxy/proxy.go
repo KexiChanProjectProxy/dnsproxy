@@ -806,7 +806,9 @@ func (p *Proxy) validateRequest(d *DNSContext) (resp *dns.Msg) {
 func (p *Proxy) cacheWorks(dctx *DNSContext) (ok bool) {
 	var reason string
 	switch {
-	case dctx.CustomUpstreamConfig != nil && dctx.CustomUpstreamConfig.cache == nil:
+	case dctx.CustomUpstreamConfig != nil &&
+		dctx.CustomUpstreamConfig.cache == nil &&
+		!dctx.CustomUpstreamConfig.sharedCache:
 		// If custom upstreams are used but the custom upstream cache is
 		// disabled, return false to prevent storing results in the global
 		// cache.
